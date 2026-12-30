@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board Case Tracker (Demo)</title>
+<style>
+  :root { --ink:#1d2330; --muted:#6b7280; --line:#e5e7eb; --bg:#f7f8fa; --accent:#0f5c8c; --bad:#b91c1c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:14px 24px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  .badge { font-size:12px; background:#fef3c7; color:#92400e; padding:4px 8px; border-radius:6px; }
+  main { padding:20px 24px; display:grid; gap:16px; }
+  .stats { display:grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .stat { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .stat .n { font-size:22px; font-weight:600; }
+  .stat .l { font-size:12px; color:var(--muted); }
+  .toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  select, input, textarea, button { font: inherit; font-size:14px; padding:7px 10px; border:1px solid #cfd4dc; border-radius:8px; background:#fff; }
+  button { cursor:pointer; background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.secondary { background:#fff; color:var(--ink); border-color:#cfd4dc; }
+  .layout { display:grid; grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); gap:16px; align-items:start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { background:#fafafa; font-size:12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  tr.row { cursor:pointer; }
+  tr.row:hover { background:#f3f7fb; }
+  tr.sel { background:#e8f1f9; }
+  .pill { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; background:#eef2f7; color:var(--ink); white-space:nowrap; }
+  .pill.Pending { background:#fef3c7; color:#92400e; }
+  .pill.Tabled { background:#e0e7ff; color:#3730a3; }
+  .pill.Scheduled { background:#dbeafe; color:#1e40af; }
+  .pill.Approved { background:#dcfce7; color:#166534; }
+  .pill.Denied { background:#fee2e2; color:#991b1b; }
+  .pill.Withdrawn { background:#f3f4f6; color:#374151; }
+  .overdue { color:var(--bad); font-weight:600; }
+  .panel { padding:16px; }
+  .panel h2 { font-size:16px; margin:0 0 4px; }
+  .meta { font-size:13px; color:var(--muted); margin-bottom:12px; }
+  .field { display:grid; gap:4px; margin-bottom:10px; }
+  .field label { font-size:12px; color:var(--muted); }
+  .history { list-style:none; padding:0; margin:8px 0 0; border-left:2px solid var(--line); }
+  .history li { padding:0 0 10px 12px; font-size:13px; position:relative; }
+  .history li::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--accent); position:absolute; left:-6px; top:5px; }
+  .history .when { color:var(--muted); font-size:12px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .note { font-size:12px; color:var(--muted); }
+  .form-grid { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+  .form-grid .full { grid-column: 1 / -1; }
+  @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Board Case Tracker</h1>
+    <div class="note">Zoning, historic preservation and traffic requests</div>
+  </div>
+  <span class="badge">DEMO: sample data only, not city records</span>
+</header>
+
+<main>
+  <section class="stats" id="stats"></section>
+
+  <section class="toolbar">
+    <select id="fBoard">
+      <option value="">All boards</option>
+      <option>Zoning Board of Adjustment</option>
+      <option>Historic Preservation Council</option>
+      <option>Traffic Safety Commission</option>
+    </select>
+    <select id="fStatus">
+      <option value="">All statuses</option>
+      <option>Pending</option><option>Scheduled</option><option>Tabled</option><option>Approved</option><option>Denied</option><option>Withdrawn</option>
+    </select>
+    <input id="search" placeholder="Search case no., applicant, address" size="34">
+    <button id="newBtn">+ New case</button>
+  </section>
+
+  <section class="layout">
+    <div class="card">
+      <table>
+        <thead><tr><th>Case</th><th>Board</th><th>Applicant / subject</th><th>Hearing</th><th>Status</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+
+    <div class="card panel" id="detail">
+      <p class="note">Select a case to see details, status history and next actions.</p>
+    </div>
+  </section>
+
+  <section class="card panel hidden" id="formCard">
+    <h2>New case</h2>
+    <div class="meta">Intake form. In production this would be a Power Apps form writing to a Dataverse table.</div>
+    <div class="form-grid">
+      <div class="field"><label>Board</label>
+        <select id="nBoard"><option>Zoning Board of Adjustment</option><option>Historic Preservation Council</option><option>Traffic Safety Commission</option></select></div>
+      <div class="field"><label>Case type</label>
+        <select id="nType"><option>Variance</option><option>Conditional use permit</option><option>Rezoning</option><option>Certificate of appropriateness</option><option>Traffic control request</option></select></div>
+      <div class="field"><label>Applicant / requester</label><input id="nApplicant" placeholder="Name or organization"></div>
+      <div class="field"><label>Property or location</label><input id="nAddress" placeholder="Address or intersection"></div>
+      <div class="field"><label>Hearing date</label><input id="nDate" type="date"></div>
+      <div class="field"><label>Assigned staff</label><input id="nStaff" placeholder="Planner name"></div>
+      <div class="field full"><label>Summary</label><textarea id="nSummary" rows="2" placeholder="Short description of the request"></textarea></div>
+    </div>
+    <div class="actions">
+      <button id="saveNew">Create case</button>
+      <button class="secondary" id="cancelNew">Cancel</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const TODAY = new Date("2026-12-30T12:00:00");
+const cases = [
+  {id:"DEMO-ZBA-2601", board:"Zoning Board of Adjustment", type:"Variance", applicant:"Sample Applicant A", address:"1200 Example Ave (sample)", hearing:"2027-01-13", status:"Scheduled", staff:"Planner 1", summary:"Side-yard setback reduction for a rear addition.", history:[["2026-11-02","Case received"],["2026-11-20","Staff memo drafted"],["2026-12-04","Notice mailed to adjacent owners"],["2026-12-18","Scheduled for hearing"]]},
+  {id:"DEMO-ZBA-2602", board:"Zoning Board of Adjustment", type:"Conditional use permit", applicant:"Sample Applicant B", address:"800 Demo Blvd (sample)", hearing:"2026-12-16", status:"Tabled", staff:"Planner 2", summary:"Outdoor seating for a restaurant near a residential zone.", history:[["2026-10-28","Case received"],["2026-11-18","Heard, tabled for more information"],["2026-12-16","Tabled again pending traffic note"]]},
+  {id:"DEMO-HPC-2603", board:"Historic Preservation Council", type:"Certificate of appropriateness", applicant:"Sample Applicant C", address:"710 Sample St (sample)", hearing:"2027-01-20", status:"Pending", staff:"Historic Officer", summary:"Two wall signs on a designated landmark.", history:[["2026-12-10","Application received"],["2026-12-22","Staff review in progress"]]},
+  {id:"DEMO-TSC-2604", board:"Traffic Safety Commission", type:"Traffic control request", applicant:"Resident group (sample)", address:"27th St & Sample Ave", hearing:"2027-01-28", status:"Pending", staff:"Traffic Engineer", summary:"Request to evaluate an all-way stop at this intersection.", history:[["2026-12-01","Request logged"],["2026-12-15","Engineering study requested"]]},
+  {id:"DEMO-ZBA-2605", board:"Zoning Board of Adjustment", type:"Variance", applicant:"Sample Applicant D", address:"4100 Demo Rd (sample)", hearing:"2026-12-09", status:"Withdrawn", staff:"Planner 1", summary:"Lot width variance request, withdrawn by applicant.", history:[["2026-10-15","Case received"],["2026-12-09","Withdrawn by applicant before hearing"]]},
+  {id:"DEMO-HPC-2606", board:"Historic Preservation Council", type:"Certificate of appropriateness", applicant:"Sample Applicant E", address:"500 Example Ct (sample)", hearing:"2026-11-25", status:"Approved", staff:"Historic Officer", summary:"Window replacement matching original profile.", history:[["2026-10-20","Application received"],["2026-11-25","Approved with conditions"]]},
+  {id:"DEMO-TSC-2607", board:"Traffic Safety Commission", type:"Traffic control request", applicant:"City staff (sample)", address:"Sample Pkwy & 10th", hearing:"2026-12-20", status:"Denied", staff:"Traffic Engineer", summary:"Speed table request; study did not meet warrant criteria.", history:[["2026-09-30","Request logged"],["2026-10-30","Study completed"],["2026-12-20","Denied, study did not meet criteria"]]}
+];
+
+const $ = id => document.getElementById(id);
+let selected = null;
+
+function isOverdue(c){ return c.status==="Pending" && c.hearing && new Date(c.hearing+"T00:00:00") < TODAY; }
+
+function filtered(){
+  const b=$("fBoard").value, s=$("fStatus").value, q=$("search").value.trim().toLowerCase();
+  return cases.filter(c =>
+    (!b || c.board===b) && (!s || c.status===s) &&
+    (!q || [c.id,c.applicant,c.address].join(" ").toLowerCase().includes(q)));
+}
+
+function renderStats(){
+  const count = st => cases.filter(c=>c.status===st).length;
+  const overdue = cases.filter(isOverdue).length;
+  const upcoming = cases.filter(c=>c.status==="Scheduled" || c.status==="Pending").length;
+  $("stats").innerHTML = [
+    ["Open cases", upcoming],
+    ["Scheduled for hearing", count("Scheduled")],
+    ["Tabled", count("Tabled")],
+    ["Past hearing, still pending", overdue],
+    ["Approved or denied", count("Approved")+count("Denied")]
+  ].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
+}
+
+function renderRows(){
+  const list = filtered().sort((a,b)=>(a.hearing||"").localeCompare(b.hearing||""));
+  $("rows").innerHTML = list.length ? list.map(c=>`
+    <tr class="row ${selected===c.id?"sel":""}" data-id="${c.id}">
+      <td><strong>${c.id}</strong><br><span class="note">${c.type}</span></td>
+      <td>${c.board}</td>
+      <td>${c.applicant}<br><span class="note">${c.address}</span></td>
+      <td class="${isOverdue(c)?"overdue":""}">${c.hearing}${isOverdue(c)?"<br><span class='note'>Past date</span>":""}</td>
+      <td><span class="pill ${c.status}">${c.status}</span></td>
+    </tr>`).join("")
+    : `<tr><td colspan="5" class="note">No cases match these filters.</td></tr>`;
+  document.querySelectorAll("tr.row").forEach(tr=>tr.addEventListener("click",()=>{selected=tr.dataset.id;render();}));
+}
+
+function renderDetail(){
+  const c = cases.find(x=>x.id===selected);
+  if(!c){ $("detail").innerHTML=`<p class="note">Select a case to see details, status history and next actions.</p>`; return; }
+  const statuses=["Pending","Scheduled","Tabled","Approved","Denied","Withdrawn"];
+  $("detail").innerHTML = `
+    <h2>${c.id}</h2>
+    <div class="meta">${c.board} · ${c.type}</div>
+    <p style="margin:0 0 10px">${c.summary}</p>
+    <div class="note">Applicant: ${c.applicant}<br>Location: ${c.address}<br>Assigned: ${c.staff}<br>Hearing: ${c.hearing} ${isOverdue(c)?"<span class='overdue'>(past date, still pending)</span>":""}</div>
+    <div class="field" style="margin-top:12px"><label>Update status</label>
+      <select id="setStatus">${statuses.map(s=>`<option ${s===c.status?"selected":""}>${s}</option>`).join("")}</select></div>
+    <div class="field"><label>Note for history</label><input id="note" placeholder="What changed?"></div>
+    <div class="actions"><button id="saveStatus">Save update</button></div>
+    <h3 style="font-size:13px;margin:16px 0 4px">Status history</h3>
+    <ul class="history">${c.history.map(([d,t])=>`<li><span class="when">${d}</span><br>${t}</li>`).join("")}</ul>
+    <p class="note" style="margin-top:12px">Production version: each change is logged with user and time, and a Power Automate flow notifies staff when a hearing date passes without a decision.</p>`;
+  $("saveStatus").onclick = ()=>{
+    const ns=$("setStatus").value, note=$("note").value.trim()||"Status updated";
+    if(ns!==c.status){ c.status=ns; }
+    c.history.push([TODAY.toISOString().slice(0,10), `${ns}: ${note}`]);
+    render();
+  };
+}
+
+function render(){ renderStats(); renderRows(); renderDetail(); }
+
+["fBoard","fStatus"].forEach(id=>$(id).addEventListener("change",render));
+$("search").addEventListener("input",render);
+
+$("newBtn").onclick = ()=>$("formCard").classList.remove("hidden");
+$("cancelNew").onclick = ()=>$("formCard").classList.add("hidden");
+$("saveNew").onclick = ()=>{
+  const n = cases.length+1;
+  const prefix = {"Zoning Board of Adjustment":"ZBA","Historic Preservation Council":"HPC","Traffic Safety Commission":"TSC"}[$("nBoard").value];
+  const c = {
+    id:`DEMO-${prefix}-${2600+n}`, board:$("nBoard").value, type:$("nType").value,
+    applicant:$("nApplicant").value||"(not entered)", address:$("nAddress").value||"(not entered)",
+    hearing:$("nDate").value||"", status:"Pending", staff:$("nStaff").value||"Unassigned",
+    summary:$("nSummary").value||"", history:[[TODAY.toISOString().slice(0,10),"Case created (demo)"]]
+  };
+  cases.push(c); selected=c.id;
+  ["nApplicant","nAddress","nDate","nStaff","nSummary"].forEach(i=>$(i).value="");
+  $("formCard").classList.add("hidden");
+  render();
+};
+
+render();
+</script>
+</body>
+</html>
